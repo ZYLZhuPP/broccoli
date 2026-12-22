@@ -316,12 +316,30 @@ remote_back_to() {
   remote_wait_healthy
 }
 
+# Only the first node publishes the restored files to the fleet.
+remote_rollback() {
+  local publish=false
+  if [ "$1" = first ] && ! diff -rq plugins.prev plugins >/dev/null; then
+    publish=true
+  fi
+  remote_back_to .hotfix-previous-image plugins.prev
+  if $publish; then
+    if [ -z "$TOKEN" ]; then
+      echo "press Reload All on this node's admin Plugins page, then run --rollback again" >&2
+      return 1
+    fi
+    remote_reload_plugins
+  fi
+}
+
 # --- the roll ---------------------------------------------------------------
 
 if $rollback; then
+  role=first
   for host in "${hosts[@]}"; do
     log "[$host] rolling back"
-    remote "$host" "remote_back_to .hotfix-previous-image plugins.prev"
+    remote "$host" "remote_rollback $role"
+    role=follower
     log "[$host] healthy on the previous image"
   done
   exit 0

@@ -95,6 +95,9 @@ sed "s#/srv/node#$work/\$n#g;s#NODE_PROJECT#$tag-\$n#g" | bash -s || {
 SSH
 cat > "$work/bin/curl" <<'CURL'
 #!/usr/bin/env bash
+if [[ "${!#}" == */api/v1/admin/plugins/reload-all ]]; then
+  cp plugins/a/ver published-a
+fi
 echo '{"reloaded":["a","b","opt"],"new":[],"failed":[]}'
 CURL
 chmod +x "$work/bin/ssh" "$work/bin/curl"
@@ -153,6 +156,9 @@ grep -q '\[node1\].*press Reload All' <<<"$out" || fail "expected node1 to pause
 assert_node pause node1 v2
 assert_node pause node2 v1 unchanged
 
+# The operator presses Reload All on node1 before resuming the roll.
+cp "$work/node1/plugins/a/ver" "$work/node1/published-a"
+
 # With one, it finishes, and node1 is not restarted again.
 out="$(HOTFIX_ADMIN_TOKEN=t "$script" -c "$work/hotfix.env" "$tag:v2" 2>&1)" || fail "roll to v2: $out"
 grep -q '\[node1\] already on this image' <<<"$out" || fail "node1 restarted twice"
@@ -196,6 +202,7 @@ for n in node1 node2; do
 done
 assert_node rollback node1 v1
 assert_node rollback node2 v1
+[ "$(cat "$work/node1/published-a")" = v1 ] || fail "rollback did not republish plugin a from v1: $out"
 
 # A node whose env file install.sh wrote (the image single-quoted) is seen as
 # already on that image, not restarted.
