@@ -49,6 +49,8 @@ DOCKERFILE
 done
 
 # Nodes on v1, with plugin a and the optional plugin opt enabled.
+# shellcheck source=../lib/env.sh
+. "$here/../lib/env.sh"
 for n in node1 node2; do
   mkdir -p "$work/$n/plugins"
   cat > "$work/$n/docker-compose.yaml" <<'YAML'
@@ -95,6 +97,7 @@ sed "s#/srv/node#$work/\$n#g;s#NODE_PROJECT#$tag-\$n#g" | bash -s || {
 SSH
 cat > "$work/bin/curl" <<'CURL'
 #!/usr/bin/env bash
+echo "${!#}" >> requests
 echo '{"reloaded":["a","b","opt"],"new":[],"failed":[]}'
 CURL
 chmod +x "$work/bin/ssh" "$work/bin/curl"
@@ -206,6 +209,14 @@ for n in node1 node2; do
 done
 assert_node quoted node1 v1 unchanged
 assert_node quoted node2 v1 unchanged
+
+# A roll with a token exercises both HTTP endpoints using the installer's bind address.
+env_line BROCCOLI_HTTP_BIND "0.0.0.0:13001" >> "$work/node1/.env.server"
+out="$(HOTFIX_ADMIN_TOKEN=t "$script" -c "$work/hotfix.env" "$tag:v2" 2>&1)" || fail "quoted bind: $out"
+grep -Fxq "http://127.0.0.1:3000/readyz" "$work/node2/requests" || fail "default port"
+for path in readyz api/v1/admin/plugins/reload-all; do
+  grep -Fxq "http://127.0.0.1:13001/$path" "$work/node1/requests" || fail "unexpected URLs: $(cat "$work/node1/requests")"
+done
 
 # What this machine lacks is said before any node is touched.
 sed 's/^HOTFIX_DELIVERY=.*/HOTFIX_DELIVERY=scp/' "$work/hotfix.env" > "$work/bad.env"

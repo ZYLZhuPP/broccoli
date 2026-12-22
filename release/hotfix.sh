@@ -262,7 +262,7 @@ remote_on_image() {
 # The node's own HTTP address, from the env file's BROCCOLI_HTTP_BIND.
 remote_url() {
   local port
-  port="$(sed -n 's/^BROCCOLI_HTTP_BIND=//p' "$ENV_FILE" | tail -1)"
+  port="$(sed -n 's/^BROCCOLI_HTTP_BIND=//p' "$ENV_FILE" | tail -1 | sed "s/^'\\(.*\\)'\$/\\1/")"
   port="${port##*:}"
   echo "http://127.0.0.1:${port:-3000}"
 }
